@@ -2,8 +2,8 @@
 services:
   caddy:
     environment:
-      # Site will be available at http://localhost
-      - PROD_CSRF_ORIGIN=http://localhost
+      # Site will be available at https://localhost
+      - PROD_CSRF_ORIGIN=https://localhost
 
   redis:
     ports:
@@ -16,6 +16,6 @@ services:
       - DEBUG=true
       - RP_ID=localhost
       - RP_NAME=WebAuthn.io (Dev)
-      - RP_EXPECTED_ORIGIN=http://localhost
-      - PROD_HOST_NAME=
-      - PROD_CSRF_ORIGIN=
+      - RP_EXPECTED_ORIGIN=https://localhost
+      - PROD_HOST_NAME=localhost
+      - PROD_CSRF_ORIGIN=https://localhost
