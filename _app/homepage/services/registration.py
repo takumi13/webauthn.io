@@ -45,6 +45,7 @@ class RegistrationService:
         existing_credentials: List[WebAuthnCredential],
         discoverable_credential: str,
         hints: List[str],
+        refresh_credential_id: Optional[bytes] = None,
     ):
         _attestation = AttestationConveyancePreference.NONE
 
@@ -116,6 +117,7 @@ class RegistrationService:
                     id=base64url_to_bytes(cred.id), transports=cred.transports
                 )
                 for cred in existing_credentials
+                if base64url_to_bytes(cred.id) != refresh_credential_id
             ],
             hints=_hints,
         )
