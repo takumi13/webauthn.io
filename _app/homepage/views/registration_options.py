@@ -63,6 +63,7 @@ def registration_options(request: HttpRequest) -> JsonResponse:
         discoverable_credential=options_discoverable_credential,
         hints=options_hints,
         refresh_credential_id=refresh_credential_id,
+        session_key=request.session.session_key,
     )
 
     options_json = json.loads(options_to_json(registration_options))

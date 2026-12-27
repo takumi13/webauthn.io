@@ -35,6 +35,8 @@ def registration_verification(request: HttpRequest) -> JsonResponse:
     try:
         (verification, options) = registration_service.verify_registration_response(
             username=username,
+            session_key=request.session.session_key,
+            authenticated_credential_id=request.session.get("credential_id"),
             response=webauthn_response,
         )
 

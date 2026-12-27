@@ -10,6 +10,7 @@ from webauthn.helpers import (
     base64url_to_bytes,
     parse_registration_credential_json,
     parse_registration_options_json,
+    bytes_to_base64url,
 )
 from webauthn.helpers.structs import (
     PublicKeyCredentialCreationOptions,
@@ -26,6 +27,7 @@ from webauthn.helpers.cose import COSEAlgorithmIdentifier
 from homepage.services import RedisService
 from homepage.exceptions import InvalidRegistrationSession
 from homepage.models import WebAuthnCredential
+import json
 
 
 class RegistrationService:
@@ -46,6 +48,7 @@ class RegistrationService:
         discoverable_credential: str,
         hints: List[str],
         refresh_credential_id: Optional[bytes] = None,
+        session_key: str | None = None,
     ):
         _attestation = AttestationConveyancePreference.NONE
 
@@ -127,13 +130,29 @@ class RegistrationService:
         if len(algorithms) == 0:
             registration_options.pub_key_cred_params = []
 
-        self._save_options(username=username, options=registration_options)
+        key = self._options_key(username, session_key)
+        self._save_options(
+            username=key,
+            options=registration_options,
+            refresh_credential_id=refresh_credential_id,
+        )
 
         return registration_options
 
-    def verify_registration_response(self, *, username: str, response: dict):
+    def verify_registration_response(
+        self,
+        *,
+        username: str,
+        response: dict,
+        session_key: str | None = None,
+        authenticated_credential_id: str | None = None,
+    ):
         credential = parse_registration_credential_json(response)
-        options = self._get_options(username=username)
+        key = self._options_key(username, session_key)
+        options = self._get_options(
+            username=key,
+            authenticated_credential_id=authenticated_credential_id,
+        )
 
         if not options:
             raise InvalidRegistrationSession(f"no options for user {username}")
@@ -145,7 +164,7 @@ class RegistrationService:
                 == UserVerificationRequirement.REQUIRED
             )
 
-        self._delete_options(username=username)
+        self._delete_options(username=key)
 
         verification = verify_registration_response(
             credential=credential,
@@ -161,7 +180,12 @@ class RegistrationService:
             options,
         )
 
-    def _save_options(self, username: str, options: PublicKeyCredentialCreationOptions):
+    def _save_options(
+        self,
+        username: str,
+        options: PublicKeyCredentialCreationOptions,
+        refresh_credential_id: bytes | None = None,
+    ):
         """
         Store registration options for the user so we can reference them later
         """
@@ -174,19 +198,34 @@ class RegistrationService:
             # Default to two minutes since we default timeout to 60 seconds
             expiration = 120
 
-        return self.redis.store(
-            key=username, value=options_to_json(options), expiration_seconds=expiration
-        )
+        value = options_to_json(options)
+        if refresh_credential_id is not None:
+            value = json.dumps({
+                "options": value,
+                "refresh_credential_id": bytes_to_base64url(refresh_credential_id),
+            })
 
-    def _get_options(self, username: str) -> Union[PublicKeyCredentialCreationOptions, None]:
-        """
-        Attempt to retrieve saved registration options for the user
-        """
-        options: str | None = self.redis.retrieve(key=username)
-        if options is None:
-            return options
+        return self.redis.store(key=username, value=value, expiration_seconds=expiration)
 
-        return parse_registration_options_json(options)
+    def _get_options(
+        self, username: str, authenticated_credential_id: str | None = None
+    ) -> PublicKeyCredentialCreationOptions | None:
+        value = self.redis.retrieve(key=username)
+        if value is None:
+            return None
+
+        data = json.loads(value)
+        if "refresh_credential_id" in data:
+            if data["refresh_credential_id"] != authenticated_credential_id:
+                raise InvalidRegistrationSession("Authenticated credential changed")
+            value = data["options"]
+
+        return parse_registration_options_json(value)
 
     def _delete_options(self, username: str) -> int:
         return self.redis.delete(key=username)
+
+    def _options_key(self, username: str, session_key: str | None) -> str:
+        if session_key is None:
+            return username
+        return f"{session_key}:{username}"

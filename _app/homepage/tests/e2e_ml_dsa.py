@@ -39,12 +39,13 @@ class TestE2EMLDSA(TestCase):
         )
 
         # Set an expected challenge
-        options = self.registration_service._get_options(username)
+        key = self.registration_service._options_key(username, self.client.session.session_key)
+        options = self.registration_service._get_options(key)
         assert options
         options.challenge = base64url_to_bytes(
             "4l8disV6VitGCg_EJvCNx7V92QLtBn_RYq9tTBEZ7j4B5hZI9kijJ2InLxQNRYVlgLROF3nfj80Yi7MPhXQwjw"
         )
-        self.registration_service._save_options(username, options)
+        self.registration_service._save_options(key, options)
 
         # Verify registration response
         reg_response = self.client.post(

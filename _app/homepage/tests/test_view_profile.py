@@ -7,6 +7,9 @@ from webauthn.helpers.structs import (
     AttestationFormat,
     PublicKeyCredentialType,
 )
+from unittest.mock import MagicMock, patch
+from webauthn.helpers.cose import COSEAlgorithmIdentifier
+from importlib import import_module
 
 from homepage.services import SessionService, CredentialService
 
@@ -89,3 +92,35 @@ class TestViewProfile(TestCase):
         self.assertGreater(html_doc.find("ECDSA-SHA-256 (-7)"), -1)
 
         self.credential_service.delete_credential_by_id(credential_id=credential_id)
+
+    def test_refresh_prompt_depends_on_authenticated_credential_algorithm(self):
+        self.session_service.log_in_user(
+            session=self.client.session,
+            username=self.username,
+            credential_id=b"A",
+        )
+        credentials = [
+            MagicMock(id="QQ", public_key="QQ"),
+            MagicMock(id="Qg", public_key="Qg"),
+        ]
+
+        for algorithm, expected in (
+            (COSEAlgorithmIdentifier.ECDSA_SHA_256, True),
+            (COSEAlgorithmIdentifier.RSASSA_PKCS1_v1_5_SHA_256, True),
+            (COSEAlgorithmIdentifier.ECDSA_SHA_384, False),
+            (COSEAlgorithmIdentifier.ML_DSA_44, False),
+        ):
+            with self.subTest(algorithm=algorithm), patch.object(
+                CredentialService, "retrieve_credentials_by_username", return_value=credentials
+             ), patch.object(
+                    import_module("homepage.views.profile"), "decode_credential_public_key"
+             ) as decode:
+                keys = {
+                    b"A": MagicMock(alg=algorithm),
+                    b"B": MagicMock(alg=COSEAlgorithmIdentifier.ECDSA_SHA_256),
+                }
+                decode.side_effect = keys.__getitem__
+                response = self.client.get(self.route)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(b'id="passkey-refresh"' in response.content, expected)
