@@ -202,3 +202,20 @@ class TestRegistrationService(TestCase):
         )
 
         self.assertEqual([cred.id for cred in options.exclude_credentials], [b"B"])
+
+    def test_refresh_excludes_nothing_when_only_authenticated_credential_exists(self):
+        credential_a = MagicMock(id="QQ", transports=None)
+
+        options = self.service.generate_registration_options(
+            username="mmiller",
+            algorithms=["es384"],
+            attachment="all",
+            attestation="none",
+            discoverable_credential="required",
+            existing_credentials=[credential_a],
+            hints=[],
+            user_verification="required",
+            refresh_credential_id=b"A",
+        )
+
+        self.assertEqual(options.exclude_credentials, [])
