@@ -1,4 +1,5 @@
 from django.contrib.sessions.backends.base import SessionBase
+from webauthn.helpers import bytes_to_base64url
 
 
 class SessionService:
@@ -11,11 +12,17 @@ class SessionService:
             session.create()
             session.set_expiry(0)
 
-    def log_in_user(self, *, session: SessionBase, username: str) -> None:
+    def log_in_user(
+        self, *, session: SessionBase, username: str, credential_id: bytes | None = None
+    ) -> None:
         """
         Use a session cookie to temporarily remember the user
         """
         session["username"] = username
+        if credential_id is not None:
+            session["credential_id"] = bytes_to_base64url(credential_id)
+        else:
+            session.pop("credential_id", None)
         session.save()
 
     def log_out_user(self, *, session: SessionBase) -> None:
