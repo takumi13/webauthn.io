@@ -3,6 +3,7 @@ import json
 from django.http import JsonResponse, HttpRequest
 from django.views.decorators.csrf import csrf_exempt
 from webauthn import options_to_json
+from webauthn.helpers import base64url_to_bytes
 
 from homepage.services import RegistrationService, CredentialService
 from homepage.forms import RegistrationOptionsRequestForm
@@ -37,17 +38,31 @@ def registration_options(request: HttpRequest) -> JsonResponse:
     registration_service = RegistrationService()
     credential_service = CredentialService()
 
+    refresh_credential_id = None
+    existing_credentials = credential_service.retrieve_credentials_by_username(
+        username=options_username
+    )
+    if form_data["refresh"]:
+        session_credential_id = request.session.get("credential_id")
+        if (
+            request.session.get("username") != options_username
+            or not session_credential_id
+            or not any(cred.id == session_credential_id for cred in existing_credentials)
+        ):
+            return JsonResponseBadRequest({"error": "No matching authenticated credential"})
+
+        refresh_credential_id = base64url_to_bytes(session_credential_id)
+
     registration_options = registration_service.generate_registration_options(
         username=options_username,
         attachment=options_attachment,
         attestation=options_attestation,
         algorithms=options_algorithms,
         user_verification=options_user_verification,
-        existing_credentials=credential_service.retrieve_credentials_by_username(
-            username=options_username
-        ),
+        existing_credentials=existing_credentials,
         discoverable_credential=options_discoverable_credential,
         hints=options_hints,
+        refresh_credential_id=refresh_credential_id,
     )
 
     options_json = json.loads(options_to_json(registration_options))

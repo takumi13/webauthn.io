@@ -3,6 +3,7 @@ from django import forms
 
 class RegistrationOptionsRequestForm(forms.Form):
     username = forms.CharField(required=True, max_length=64)
+    refresh = forms.BooleanField(required=False)
     user_verification = forms.ChoiceField(
         required=True,
         choices=[

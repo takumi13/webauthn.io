@@ -49,6 +49,10 @@ def authentication_verification(request: HttpRequest) -> JsonResponse:
     except Exception as err:
         return JsonResponseBadRequest({"error": str(err)})
 
-    session_service.log_in_user(session=request.session, username=verification.username)
+    session_service.log_in_user(
+        session=request.session,
+        username=verification.username,
+        credential_id=verification.credential_id,
+    )
 
     return JsonResponse({"verified": True})
