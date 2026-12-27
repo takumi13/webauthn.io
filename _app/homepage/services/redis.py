@@ -37,3 +37,19 @@ class RedisService:
 
     def delete(self, *, key: str):
         return self._instance.delete(key)
+
+    def replace(
+        self,
+        *,
+        old_key: str,
+        new_key: str,
+        value: str,
+        expiration_seconds: int,
+    ) -> None:
+        if old_key == new_key:
+            raise ValueError("The new credential ID must differ from the old one")
+
+        with self._instance.pipeline(transaction=True) as transaction:
+            transaction.set(new_key, value, ex=expiration_seconds)
+            transaction.delete(old_key)
+            transaction.execute()

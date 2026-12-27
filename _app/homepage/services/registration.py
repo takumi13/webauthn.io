@@ -149,7 +149,7 @@ class RegistrationService:
     ):
         credential = parse_registration_credential_json(response)
         key = self._options_key(username, session_key)
-        options = self._get_options(
+        options, refresh_credential_id = self._get_pending_registration(
             username=key,
             authenticated_credential_id=authenticated_credential_id,
         )
@@ -178,6 +178,7 @@ class RegistrationService:
         return (
             verification,
             options,
+            refresh_credential_id,
         )
 
     def _save_options(
@@ -210,17 +211,24 @@ class RegistrationService:
     def _get_options(
         self, username: str, authenticated_credential_id: str | None = None
     ) -> PublicKeyCredentialCreationOptions | None:
+        options, _ = self._get_pending_registration(username, authenticated_credential_id)
+        return options
+
+    def _get_pending_registration(
+        self, username: str, authenticated_credential_id: str | None
+    ) -> tuple[PublicKeyCredentialCreationOptions | None, str | None]:
         value = self.redis.retrieve(key=username)
         if value is None:
-            return None
+            return None, None
 
         data = json.loads(value)
-        if "refresh_credential_id" in data:
-            if data["refresh_credential_id"] != authenticated_credential_id:
+        refresh_credential_id = data.get("refresh_credential_id")
+        if refresh_credential_id is not None:
+            if refresh_credential_id != authenticated_credential_id:
                 raise InvalidRegistrationSession("Authenticated credential changed")
             value = data["options"]
 
-        return parse_registration_options_json(value)
+        return parse_registration_options_json(value), refresh_credential_id
 
     def _delete_options(self, username: str) -> int:
         return self.redis.delete(key=username)
