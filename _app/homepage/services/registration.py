@@ -100,6 +100,8 @@ class RegistrationService:
                     supported_pub_key_algs.append(COSEAlgorithmIdentifier.ECDSA_SHA_256)
                 elif alg == "es384":
                     supported_pub_key_algs.append(COSEAlgorithmIdentifier.ECDSA_SHA_384)
+                elif alg == "es512":
+                    supported_pub_key_algs.append(COSEAlgorithmIdentifier.ECDSA_SHA_512)
                 elif alg == "rs256":
                     supported_pub_key_algs.append(
                         COSEAlgorithmIdentifier.RSASSA_PKCS1_v1_5_SHA_256
