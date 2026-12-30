@@ -1,0 +1,102 @@
+@startuml
+title webauthn.io ｜ PQC パスキーへの更新（Passkey Refresh）
+hide footbox
+skinparam defaultFontName Noto Sans CJK JP
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam sequence {
+  ArrowColor #183448
+  LifeLineBorderColor #94A8B8
+  ParticipantBorderColor #17618A
+  ParticipantBackgroundColor #EDF6FF
+  ParticipantFontColor #183448
+  GroupBorderColor #778C9D
+  GroupHeaderFontColor #183448
+  DividerBackgroundColor #E4EEF5
+  DividerBorderColor #B7CBD9
+  DividerFontColor #183448
+}
+skinparam note {
+  BackgroundColor #FFF8E6
+  BorderColor #D9B86B
+  FontColor #183448
+}
+
+box "ユーザーの端末" #F2F8FF
+  participant "User Agent ＆ WebAuthn API\nwebauthn.io フロントエンド" as UA
+  participant "Credential Manager" as CM #F3ECFF
+end box
+box "webauthn.io のサーバー" #F0F9F6
+  participant "RP\nwebauthn.io バックエンド" as RP #E1F4EC
+  participant "py_webauthn" as Py #E1F4EC
+end box
+
+== 3. プロフィールで登録ボタンの表示を判定 ==
+
+UA -> RP : GET /profile
+RP -> RP : セッションの username で登録一覧を取得\nshow_refresh_prompt = false
+opt セッションの credential ID に一致する登録がある
+  RP -> Py : decode_credential_public_key()\n認証に使ったパスキーの公開鍵を渡す
+  Py --> RP : 公開鍵の情報（alg）
+  RP -> RP : alg が ES256（-7）または RS256（-257）なら\nshow_refresh_prompt = true
+end
+alt show_refresh_prompt = true
+  RP --> UA : 更新の案内を含む profile.html
+  UA -> UA : 「Register a new passkey」と\n「Maybe later」を表示
+  opt 「Maybe later」を選択
+    UA -> UA : 案内を隠し、通常の操作を表示
+  end
+else ID がない・一致しない、または対象外の alg（ML-DSA など）
+  RP --> UA : 通常の profile.html
+  UA -> UA : 通常の操作を表示
+end
+
+== 4. 「Register a new passkey」を選択した場合の PQC 登録 ==
+
+UA -> RP : POST /registration/options\nusername、refresh = true\nalgorithms = [mldsa87, mldsa65, mldsa44]
+RP -> RP : セッションの username と要求の username が一致し、\n認証に使った credential ID が登録一覧にあることを確認
+break 照合失敗
+  RP --> UA : HTTP 400（No matching authenticated credential）
+end
+RP -> RP : 認証に使った ID だけを除外リストから外す
+note over RP
+  登録済みが A と B で、A で認証した場合は B のみ除外。
+  A だけが登録済みなら除外リストは空。
+end note
+RP -> Py : generate_registration_options()\nML-DSA のみ、ユーザー検証と発見可能なパスキーを必須にする
+Py --> RP : 登録オプション
+RP -> Py : options_to_json()
+Py --> RP : JSON
+RP -> RP : セッションとユーザー名に紐づけて Redis に一時保存\n登録オプションと更新対象の ID（A）を保持
+RP --> UA : 登録オプション\npubKeyCredParams の alg = [-50, -49, -48]（87, 65, 44 の順）\nexcludeCredentials = [B]
+UA -> UA : startRegistration()\n→ navigator.credentials.create()
+UA -> CM : ML-DSA パスキーの作成を要求
+CM -> CM : ユーザーを検証し、対応する ML-DSA で\n新しい鍵ペアを作成
+CM --> UA : 新しいパスキー C の登録応答
+note over UA, CM
+  同じ保存先で RP ID と user.id が同じなら C が A を置き換える。
+  別の保存先に C を作ると、元の保存先には A が残る。
+end note
+UA -> RP : POST /registration/verification\nusername、登録応答
+RP -> Py : parse_registration_credential_json()
+Py --> RP : 登録応答
+RP -> RP : 保存済みの更新対象 ID と\n現在のセッションの credential ID を照合
+break 保留中の登録がない、または ID が変わった
+  RP --> UA : HTTP 400
+end
+RP -> Py : parse_registration_options_json()
+Py --> RP : 保存済みの登録オプション
+RP -> Py : verify_registration_response()\n保存した challenge、許可した ML-DSA の一覧などを渡す
+alt 検証成功
+  Py --> RP : C の credential ID、公開鍵など
+  RP -> RP : A が同じユーザーの登録であることを再確認
+  RP -> RP #087D64 : **Redis で C を保存し、A を削除（同一トランザクション）**\nB は保持
+  RP --> UA : verified = true
+  UA -> UA : 登録成功を表示
+else 検証失敗
+  Py --> RP : 検証エラー
+  RP --> UA : HTTP 400
+  UA -> UA : エラーを表示
+end
+
+@enduml
