@@ -1,0 +1,82 @@
+@startuml
+title webauthn.io ｜ 従来のアルゴリズムで登録・認証する例
+hide footbox
+skinparam defaultFontName Noto Sans CJK JP
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam sequence {
+  ArrowColor #183448
+  LifeLineBorderColor #94A8B8
+  ParticipantBorderColor #17618A
+  ParticipantBackgroundColor #EDF6FF
+  ParticipantFontColor #183448
+  GroupBorderColor #778C9D
+  GroupHeaderFontColor #183448
+  DividerBackgroundColor #E4EEF5
+  DividerBorderColor #B7CBD9
+  DividerFontColor #183448
+}
+skinparam note {
+  BackgroundColor #FFF8E6
+  BorderColor #D9B86B
+  FontColor #183448
+}
+
+box "ユーザーの端末" #F2F8FF
+  participant "User Agent ＆ WebAuthn API\nwebauthn.io フロントエンド" as UA
+  participant "Credential Manager" as CM #F3ECFF
+end box
+box "webauthn.io のサーバー" #F0F9F6
+  participant "RP\nwebauthn.io バックエンド" as RP #E1F4EC
+  participant "py_webauthn" as Py #E1F4EC
+end box
+
+== 1. パスキー登録（ES256 / RS256） ==
+
+UA -> RP : POST /registration/options\nusername、algorithms = [es256, rs256]（既定値）
+RP -> RP : 同じユーザーの登録済みのパスキーをすべて除外対象にする
+RP -> Py : generate_registration_options()
+Py --> RP : 登録オプション
+RP -> Py : options_to_json()
+Py --> RP : JSON
+RP -> RP : セッションとユーザー名に紐づけて\n登録オプションを Redis に一時保存
+RP --> UA : 登録オプション（challenge、pubKeyCredParams、excludeCredentials）
+UA -> UA : startRegistration()\n→ navigator.credentials.create()
+UA -> CM : パスキーの作成を要求
+CM -> CM : 対応するアルゴリズムを選び\n鍵ペアを作成
+CM --> UA : 登録応答
+UA -> RP : POST /registration/verification\nusername、登録応答
+RP -> Py : parse_registration_credential_json()\nparse_registration_options_json()
+Py --> RP : 登録応答と保存済みオプション
+RP -> Py : verify_registration_response()
+Py --> RP : 検証成功（credential ID、公開鍵など）
+RP -> RP : 新しい登録を Redis に追加
+RP --> UA : verified = true
+UA -> UA : 登録成功を表示し、認証を案内
+
+== 2. パスキー認証（登録したパスキーを使う例） ==
+
+UA -> RP : POST /authentication/options\nusername、user_verification
+RP -> RP : ユーザーの登録済みパスキーを取得
+RP -> Py : generate_authentication_options()
+Py --> RP : 認証オプション
+RP -> Py : options_to_json()
+Py --> RP : JSON
+RP -> RP : 認証オプションを Redis に一時保存
+RP --> UA : 認証オプション（challenge、allowCredentials）
+UA -> UA : startAuthentication()\n→ navigator.credentials.get()
+UA -> CM : 認証を要求
+CM -> CM : パスキーを選択し\n秘密鍵で署名
+CM --> UA : 認証応答（credential ID、署名など）
+UA -> RP : POST /authentication/verification\nusername、認証応答
+RP -> RP : 応答の credential ID から登録を取得
+RP -> Py : parse_authentication_credential_json()\nparse_authentication_options_json()
+Py --> RP : 認証応答と保存済みオプション
+RP -> Py : verify_authentication_response()\n登録済みの公開鍵、署名カウンターなどを渡す
+Py --> RP : 検証成功（credential ID、新しい署名カウンター）
+RP -> RP : 署名カウンターを更新
+RP -> RP #087D64 : **セッションに username と認証に使った credential ID を保存**
+RP --> UA : verified = true
+UA -> UA : /profile に遷移（手順 3 の表示判定へ）
+
+@enduml

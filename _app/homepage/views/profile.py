@@ -43,6 +43,8 @@ def profile(request: HttpRequest):
     user_credentials = credential_service.retrieve_credentials_by_username(username=username)
 
     parsed_credentials = []
+    authenticated_id = request.session.get("credential_id")
+    show_refresh_prompt = False
 
     for cred in user_credentials:
         description = ""
@@ -73,9 +75,16 @@ def profile(request: HttpRequest):
             aaguid = "(Unavailable)"
 
         debug_info = None
-        if show_debug_info:
+        is_authenticated = cred.id == authenticated_id
+        if show_debug_info or is_authenticated:
             decoded_pub_key = decode_credential_public_key(base64url_to_bytes(cred.public_key))
 
+        if is_authenticated:
+            show_refresh_prompt = decoded_pub_key.alg in (
+                COSEAlgorithmIdentifier.ECDSA_SHA_256,
+                COSEAlgorithmIdentifier.RSASSA_PKCS1_v1_5_SHA_256,
+            )
+        if show_debug_info:
             # Make kty and alg sensible for human consumption
             kty = f"{COSEKTY(decoded_pub_key.kty).name} ({decoded_pub_key.kty})"
             alg = f"{COSEAlgorithmIdentifier(decoded_pub_key.alg).name} ({decoded_pub_key.alg})"
@@ -104,6 +113,7 @@ def profile(request: HttpRequest):
 
     context = {
         "credentials": parsed_credentials,
+        "show_refresh_prompt": show_refresh_prompt,
     }
 
     response = render(request, template, context)

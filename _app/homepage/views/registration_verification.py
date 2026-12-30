@@ -33,8 +33,10 @@ def registration_verification(request: HttpRequest) -> JsonResponse:
     registration_service = RegistrationService()
 
     try:
-        (verification, options) = registration_service.verify_registration_response(
+        (verification, options, refresh_credential_id) = registration_service.verify_registration_response(
             username=username,
+            session_key=request.session.session_key,
+            authenticated_credential_id=request.session.get("credential_id"),
             response=webauthn_response,
         )
 
@@ -67,6 +69,7 @@ def registration_verification(request: HttpRequest) -> JsonResponse:
             verification=verification,
             transports=transports,
             is_discoverable_credential=is_discoverable_credential,
+            refresh_credential_id=refresh_credential_id,
         )
     except Exception as err:
         return JsonResponseBadRequest({"error": str(err)})

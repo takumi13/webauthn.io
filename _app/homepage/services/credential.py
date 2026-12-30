@@ -30,6 +30,7 @@ class CredentialService:
         verification: VerifiedRegistration,
         is_discoverable_credential: Optional[bool] = None,
         transports: Optional[List[str]] = None,
+        refresh_credential_id: str | None = None,
     ) -> WebAuthnCredential:
         """
         Temporarily store a new credential in Redis so we can leverage its record expiration to
@@ -53,7 +54,19 @@ class CredentialService:
             aaguid=verification.aaguid,
         )
 
-        self._temporarily_store_in_redis(new_credential)
+        if refresh_credential_id is None:
+            self._temporarily_store_in_redis(new_credential)
+        else:
+            self.retrieve_credential_by_id(
+                credential_id=refresh_credential_id,
+                username=username,
+            )
+            self.redis.replace(
+                old_key=refresh_credential_id,
+                new_key=new_credential.id,
+                value=json.dumps(new_credential.to_json()),
+                expiration_seconds=60 * 60 * 24,
+            )
 
         transports_str = transports_to_ui_string(mapped_transports or [])
         cred_type = "discoverable credential" if is_discoverable_credential else "credential"

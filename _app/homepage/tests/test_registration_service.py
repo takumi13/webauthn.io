@@ -184,3 +184,55 @@ class TestRegistrationService(TestCase):
             options.hints,
             [PublicKeyCredentialHint.SECURITY_KEY, PublicKeyCredentialHint.HYBRID],
         )
+
+    def test_refresh_excludes_only_other_credentials(self):
+        credential_a = MagicMock(id="QQ", transports=None)
+        credential_b = MagicMock(id="Qg", transports=None)
+
+        options = self.service.generate_registration_options(
+            username="mmiller",
+            algorithms=["es384"],
+            attachment="all",
+            attestation="none",
+            discoverable_credential="required",
+            existing_credentials=[credential_a, credential_b],
+            hints=[],
+            user_verification="required",
+            refresh_credential_id=b"A",
+        )
+
+        self.assertEqual([cred.id for cred in options.exclude_credentials], [b"B"])
+
+    def test_refresh_excludes_nothing_when_only_authenticated_credential_exists(self):
+        credential_a = MagicMock(id="QQ", transports=None)
+
+        options = self.service.generate_registration_options(
+            username="mmiller",
+            algorithms=["es384"],
+            attachment="all",
+            attestation="none",
+            discoverable_credential="required",
+            existing_credentials=[credential_a],
+            hints=[],
+            user_verification="required",
+            refresh_credential_id=b"A",
+        )
+
+        self.assertEqual(options.exclude_credentials, [])
+
+    def test_normal_registration_excludes_all_existing_credentials(self):
+        credential_a = MagicMock(id="QQ", transports=None)
+        credential_b = MagicMock(id="Qg", transports=None)
+
+        options = self.service.generate_registration_options(
+            username="mmiller",
+            algorithms=["es384"],
+            attachment="all",
+            attestation="none",
+            discoverable_credential="required",
+            existing_credentials=[credential_a, credential_b],
+            hints=[],
+            user_verification="required",
+        )
+
+        self.assertEqual([cred.id for cred in options.exclude_credentials], [b"A", b"B"])

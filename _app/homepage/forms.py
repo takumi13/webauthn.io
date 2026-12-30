@@ -3,6 +3,7 @@ from django import forms
 
 class RegistrationOptionsRequestForm(forms.Form):
     username = forms.CharField(required=True, max_length=64)
+    refresh = forms.BooleanField(required=False)
     user_verification = forms.ChoiceField(
         required=True,
         choices=[
@@ -31,6 +32,7 @@ class RegistrationOptionsRequestForm(forms.Form):
         choices=[
             ("es256", "ES256"),
             ("es384", "ES384"),
+            ("es512", "ES512"),
             ("rs256", "RS256"),
             ("ed25519", "Ed25519"),
             ("mldsa44", "ML-DSA-44"),
