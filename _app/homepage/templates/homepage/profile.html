@@ -157,10 +157,10 @@
               throw new Error(options.error || 'Could not get registration options.');
             }
 
-            console.log('Passkey refresh options', {
-              pubKeyCredParams: options.pubKeyCredParams,
-              excludeCredentials: options.excludeCredentials,
-            });
+            console.log('PASSKEY REFRESH pubKeyCredParams');
+            console.log(JSON.stringify(options.pubKeyCredParams, null, 2));
+            console.log('PASSKEY REFRESH excludeCredentials');
+            console.log(JSON.stringify(options.excludeCredentials, null, 2));
             refreshStatus.textContent = 'Follow the prompts to create your passkey.';
             const registration = await SimpleWebAuthnBrowser.startRegistration({
               optionsJSON: options,
